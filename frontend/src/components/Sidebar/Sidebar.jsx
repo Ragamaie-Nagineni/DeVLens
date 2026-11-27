@@ -53,7 +53,9 @@ function Sidebar({ collapsed, setcollapsed }) {
                   className={location.pathname === "/repository" ? "active" : ""}
                   onClick={() => navigate("/repository")}
                ><FolderGit2 />{!collapsed && <span>Repositories</span>}</li>
-               <li><MessageSquare />{!collapsed && <span>AI Chat</span>}</li>
+               <li className={location.pathname === "/aichat" ? "active" : ""}
+                  onClick={() => navigate("/aichat")}
+               ><MessageSquare />{!collapsed && <span>AI Chat</span>}</li>
                <li
                  className={location.pathname === "/impactAnalysis" ? "active" : ""}
                   onClick={() => navigate("/impactAnalysis")}

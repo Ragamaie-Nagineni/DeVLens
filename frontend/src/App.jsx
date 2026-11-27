@@ -8,6 +8,7 @@ import Repository from "./pages/Repository/Repository";
 import Blogs from "./pages/Blogs/Blogs";
 import Settings from "./pages/Settings/Settings";
 import ImpactAnalysis from "./pages/ImpactAnalysis/ImpactAnalysis";
+import AIChat from "./pages/AIChat/AIChat";
 
 
 function App() {
@@ -46,6 +47,11 @@ function App() {
         <Route
           path="/blogs/:id" 
           element={<BlogDetails />} 
+        />
+
+        <Route
+          path="/aichat" 
+          element={<AIChat/>} 
         />
 
         <Route
