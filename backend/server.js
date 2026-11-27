@@ -9,7 +9,7 @@ import repositoryroutes from "./routes/repositoryRoute.js";
 import graphRoutes from "./routes/graphRoutes.js";
 import blogRoutes from "./routes/blogRoutes.js";
 import impactAnalysisRoutes from "./routes/impactAnalysis.js";
-
+import aiRoutes from "./routes/aiRoutes.js"
 const app=express();
 const port = process.env.PORT || 3000;
 
@@ -21,6 +21,7 @@ app.use("/api/repository",repositoryroutes);
 app.use("/api/graph", graphRoutes);
 app.use("/api/blogs", blogRoutes);
 app.use("/api/impact-analysis", impactAnalysisRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.get("/",(req,res)=>{
     res.json({message:"hello from backend"});
