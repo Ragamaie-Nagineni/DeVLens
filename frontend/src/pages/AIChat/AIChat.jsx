@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Header from "../../components/Header/Header";
 import Sidebar from "../../components/Sidebar/Sidebar";
+import ReactMarkdown from 'react-markdown';
 import "./AIChat.css";
 
 export default function AIChat({ repositories = [] }) {
@@ -135,8 +136,8 @@ export default function AIChat({ repositories = [] }) {
                     <div className="message-avatar">
                       {m.role === 'user' ? 'U' : 'AI'}
                     </div>
-                    <div className="message-bubble">
-                      {m.content}
+                    <div className="message-bubble markdown-content">
+                      <ReactMarkdown>{m.content}</ReactMarkdown>
                     </div>
                   </div>
                 ))
