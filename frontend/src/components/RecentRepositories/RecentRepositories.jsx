@@ -65,14 +65,15 @@ function RecentRepositories() {
 
                         <button
                             className="explore-btn"
-                            onClick={() =>
+                            onClick={() => {
+                                localStorage.setItem("activeRepositoryId", String(repo.id));
                                 navigate("/repository", {
                                     state: {
                                         repository: repo,
                                         graph: repo.graph,
                                     },
-                                })
-                            }
+                                });
+                            }}
                         >
                             <FaArrowRight />
                         </button>

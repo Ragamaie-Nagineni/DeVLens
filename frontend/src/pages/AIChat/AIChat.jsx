@@ -1,37 +1,64 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import axios from 'axios';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import Header from "../../components/Header/Header";
 import Sidebar from "../../components/Sidebar/Sidebar";
-import ReactMarkdown from 'react-markdown';
 import "./AIChat.css";
 
-export default function AIChat({ repositories = [] }) {
+export default function AIChat() {
+  const location = useLocation();
   const [collapsed, setcollapsed] = useState(false);
-  const [repos, setRepos] = useState(repositories);
-  const [selectedRepo, setSelectedRepo] = useState(repositories[0]?.id || 'default');
-  const [selectedModel, setSelectedModel] = useState('claude-3-5-sonnet');
+  const [repos, setRepos] = useState([]);
+  const [selectedRepo, setSelectedRepo] = useState(location.state?.repositoryId || '');
+  const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingRepos, setLoadingRepos] = useState(true);
+  const messagesEndRef = useRef(null);
 
-  // 1. Fetch repositories dynamically from backend
+  const user = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("user"));
+    } catch {
+      return null;
+    }
+  })();
+
   useEffect(() => {
     async function loadRepositories() {
+      if (!user?.id) {
+        setLoadingRepos(false);
+        return;
+      }
       try {
-        const response = await fetch('http://localhost:3000/api/repository');
-        if (response.ok) {
-          const data = await response.json();
-          const repoList = Array.isArray(data) ? data : (data.repositories || []);
-          if (repoList.length > 0) {
-            setRepos(repoList);
-            setSelectedRepo(repoList[0].id || repoList[0]._id || repoList[0].name);
-          }
+        const res = await axios.get(`http://localhost:3000/api/repository/recent/${user.id}`);
+        const repoList = Array.isArray(res.data) ? res.data : [];
+        setRepos(repoList);
+
+        if (repoList.length > 0) {
+          const passedId = location.state?.repositoryId || localStorage.getItem("activeRepositoryId");
+          const hasPassed = passedId && repoList.some((r) => String(r.id) === String(passedId));
+          const initialId = hasPassed ? String(passedId) : String(repoList[0].id);
+          setSelectedRepo(initialId);
+          localStorage.setItem("activeRepositoryId", initialId);
         }
       } catch (err) {
         console.error("Could not load repositories:", err);
+      } finally {
+        setLoadingRepos(false);
       }
     }
     loadRepositories();
-  }, []);
+  }, [user?.id, location.state?.repositoryId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isLoading]);
+
+  const activeRepo = repos.find((r) => String(r.id) === String(selectedRepo));
 
   const promptSuggestions = [
     "Explain the overall project architecture",
@@ -40,50 +67,59 @@ export default function AIChat({ repositories = [] }) {
     "Which files have the highest incoming dependencies?"
   ];
 
-  const handleSend = async (e) => {
-    e?.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const handleRepoChange = (newRepoId) => {
+    setSelectedRepo(newRepoId);
+    localStorage.setItem("activeRepositoryId", newRepoId);
+    setMessages([]);
+  };
 
-    const userMessage = { id: Date.now().toString(), role: 'user', content: input };
+  const sendMessage = async (text) => {
+    const trimmed = text.trim();
+    if (!trimmed || isLoading) return;
+
+    const userMessage = { id: Date.now().toString(), role: 'user', content: trimmed };
     const updatedMessages = [...messages, userMessage];
     setMessages(updatedMessages);
     setInput('');
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:3000/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          repoId: selectedRepo,
-          modelChoice: selectedModel,
-          messages: updatedMessages,
-        }),
+      const res = await axios.post('http://localhost:3000/api/ai/chat', {
+        repoId: selectedRepo || undefined,
+        userId: user?.id,
+        modelChoice: selectedModel,
+        messages: updatedMessages,
       });
 
-      if (!response.ok) throw new Error('Failed to get response');
-
-      const data = await response.json();
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: data.reply || data.content || 'Analysis complete.'
+          content: res.data?.reply || 'No response received.'
         }
       ]);
     } catch (err) {
+      const errorMsg =
+        err.response?.data?.reply ||
+        err.response?.data?.error ||
+        'Could not reach backend at http://localhost:3000/api/ai/chat.';
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: `Backend connecting error: Make sure backend is running on port 3000.`
+          content: errorMsg
         }
       ]);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    sendMessage(input);
   };
 
   return (
@@ -93,59 +129,72 @@ export default function AIChat({ repositories = [] }) {
         <Sidebar collapsed={collapsed} setcollapsed={setcollapsed} />
 
         <div className={collapsed ? "dashboard-content collapsed chat-layout" : "dashboard-content chat-layout"}>
-          {/* Top Chat Bar */}
           <div className="chat-top-bar">
             <div>
               <h2 className="chat-title">DevLens AI Assistant</h2>
-              <p className="chat-subtitle">Ask anything about your analyzed repositories</p>
+              <p className="chat-subtitle">
+                {activeRepo
+                  ? `Analyzing: ${activeRepo.name} (${activeRepo.metrics?.files ?? 0} files, ${activeRepo.metrics?.functions ?? 0} functions)`
+                  : loadingRepos
+                    ? "Loading your analyzed repositories..."
+                    : "No analyzed repository found — analyze one on the Dashboard first"}
+              </p>
             </div>
 
             <div className="chat-controls">
-              {/* Repositories Dropdown */}
               <select
                 value={selectedRepo}
-                onChange={(e) => setSelectedRepo(e.target.value)}
+                onChange={(e) => handleRepoChange(e.target.value)}
                 className="chat-select"
+                disabled={repos.length === 0}
               >
                 {repos.length === 0 ? (
-                  <option value="default">Active Repository</option>
+                  <option value="">No Repositories Analyzed</option>
                 ) : (
-                  repos.map((repo, idx) => (
-                    <option key={repo.id || repo._id || idx} value={repo.id || repo._id || repo.name}>
-                      {repo.name || repo.repoName || `Repository ${idx + 1}`}
+                  repos.map((repo) => (
+                    <option key={repo.id} value={String(repo.id)}>
+                      {repo.name}
                     </option>
                   ))
                 )}
               </select>
 
-              {/* Model Dropdown */}
               <select
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
                 className="chat-select model-select"
               >
-                <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
-                <option value="gpt-4o">GPT-4o</option>
-                <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
+                <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                <option value="claude-3-5-sonnet">Claude 3.5 Sonnet (needs key)</option>
+                <option value="gpt-4o">GPT-4o (needs key)</option>
               </select>
             </div>
           </div>
 
-          {/* Chat Window */}
           <div className="chat-window">
             <div className="chat-messages-container">
               {messages.length === 0 ? (
                 <div className="chat-empty-state">
                   <div className="chat-empty-icon">✦</div>
-                  <h3>How can DevLens help you today?</h3>
-                  <p>Query code relationships, trace dependency trees, or ask architectural questions.</p>
+                  <h3>
+                    {activeRepo
+                      ? `Ask anything about ${activeRepo.name}`
+                      : "How can DevLens help you today?"}
+                  </h3>
+                  <p>
+                    {activeRepo
+                      ? "Query code relationships, trace dependency trees, or ask architectural questions."
+                      : "Analyze a repository on the Dashboard to start chatting with its codebase."}
+                  </p>
 
                   <div className="chat-suggestions-grid">
                     {promptSuggestions.map((prompt, idx) => (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => setInput(prompt)}
+                        onClick={() => sendMessage(prompt)}
+                        disabled={!activeRepo || isLoading}
                         className="suggestion-chip"
                       >
                         {prompt} →
@@ -159,8 +208,12 @@ export default function AIChat({ repositories = [] }) {
                     <div className="message-avatar">
                       {m.role === 'user' ? 'U' : 'AI'}
                     </div>
-                    <div className="message-bubble markdown-content">
-                      <ReactMarkdown>{m.content}</ReactMarkdown>
+                    <div className={`message-bubble ${m.role === 'assistant' ? 'markdown-content' : ''}`}>
+                      {m.role === 'assistant' ? (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+                      ) : (
+                        m.content
+                      )}
                     </div>
                   </div>
                 ))
@@ -170,23 +223,27 @@ export default function AIChat({ repositories = [] }) {
                 <div className="message-row assistant">
                   <div className="message-avatar pulse">AI</div>
                   <div className="message-bubble loading-bubble">
-                    Analyzing AST & traversing dependency graph...
+                    Reading {activeRepo?.name || 'repository'} AST & source files...
                   </div>
                 </div>
               )}
+              <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Form */}
-            <form onSubmit={handleSend} className="chat-input-form">
+            <form onSubmit={handleSubmit} className="chat-input-form">
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about imports, functions, architecture, or potential impact..."
+                placeholder={
+                  activeRepo
+                    ? `Ask about ${activeRepo.name} (imports, functions, architecture, impact)...`
+                    : "Analyze a repository on the Dashboard first..."
+                }
                 className="chat-input"
               />
               <button
                 type="submit"
-                disabled={isLoading || !input.trim()}
+                disabled={isLoading || !input.trim() || !activeRepo}
                 className="chat-send-btn"
               >
                 Send

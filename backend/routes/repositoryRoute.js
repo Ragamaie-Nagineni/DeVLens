@@ -21,22 +21,48 @@ router.post("/", async (req, res) => {
             });
         }
         console.log("repository url:", repoUrl);
-        /*  const normalizedRepoUrl = repoUrl.trim().replace(/\.git$/, "").replace(/\/$/, "").toLowerCase();
-         const existingRepo = await pool.query(`SELECT * FROM repositories WHERE LOWER(repo_url) = $1 LIMIT 1`,
-             [normalizedRepoUrl]
-         );
- 
-         if (existingRepo.rows.length > 0) {
-             console.log("Repository already analyzed. Returning cached result.");
- 
-             return res.json({
-                 success: true,
-                 cached: true,
-                 graph: existingRepo.rows[0].graph,
-                 repositoryAnalysis: existingRepo.rows[0].repository_analysis,
-                 metrics: existingRepo.rows[0].metrics,
-             }); 
-         }*/
+        const normalizedRepoUrl = repoUrl
+            .trim()
+            .replace(/\.git$/i, "")
+            .replace(/\/+$/, "")
+            .toLowerCase();
+
+        const existingRepo = await pool.query(
+            `
+            SELECT
+                r.*,
+                s.graph,
+                s.metrics,
+                s.repository_analysis
+            FROM repositories r
+            LEFT JOIN LATERAL (
+                SELECT *
+                FROM analysis_snapshots
+                WHERE repository_id = r.id
+                ORDER BY created_at DESC
+                LIMIT 1
+            ) s ON TRUE
+            WHERE r.user_id = $1
+              AND LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.github_repo_url, '\\.git$', '', 'i'), '/+$', '')) = $2
+            ORDER BY r.created_at DESC
+            LIMIT 1
+            `,
+            [userId, normalizedRepoUrl]
+        );
+
+        if (existingRepo.rows.length > 0 && existingRepo.rows[0].graph) {
+            console.log("Repository already analyzed. Returning cached result.");
+            const cachedRow = existingRepo.rows[0];
+            return res.json({
+                success: true,
+                cached: true,
+                message: "Repository already analyzed. Loaded cached analysis.",
+                repository: cachedRow,
+                graph: cachedRow.graph,
+                repositoryAnalysis: cachedRow.repository_analysis,
+                metrics: cachedRow.metrics,
+            });
+        }
 
         const result = await cloneRepository(repoUrl);
         console.log(result);
@@ -157,6 +183,15 @@ router.post("/", async (req, res) => {
             success: true,
             message: "Repository analyzed successfully",
             jobId: result.jobId,
+            repository: {
+                id: repositoryId,
+                user_id: userId,
+                name: repoName,
+                github_repo_url: repoUrl,
+                metrics,
+                graph,
+                repository_analysis: repositoryAnalysis,
+            },
             graph,
             repositoryAnalysis,
             metrics

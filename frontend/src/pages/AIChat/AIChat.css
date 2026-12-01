@@ -118,10 +118,15 @@
   transition: all 0.2s ease;
 }
 
-.suggestion-chip:hover {
+.suggestion-chip:hover:not(:disabled) {
   background: #1a235c;
   border-color: #8b5cf6;
   color: #ffffff;
+}
+
+.suggestion-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Messages */
@@ -279,4 +284,16 @@
   border-radius: 8px;
   overflow-x: auto;
   margin: 0.6rem 0;
+}
+/**/
+.message-bubble.markdown-content {
+  white-space: normal;
+}
+
+.markdown-content > *:first-child {
+  margin-top: 0;
+}
+
+.markdown-content > *:last-child {
+  margin-bottom: 0;
 }
