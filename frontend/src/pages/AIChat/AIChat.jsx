@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Header from "../../components/Header/Header";
 import Sidebar from "../../components/Sidebar/Sidebar";
 import ReactMarkdown from 'react-markdown';
@@ -6,11 +6,32 @@ import "./AIChat.css";
 
 export default function AIChat({ repositories = [] }) {
   const [collapsed, setcollapsed] = useState(false);
+  const [repos, setRepos] = useState(repositories);
   const [selectedRepo, setSelectedRepo] = useState(repositories[0]?.id || 'default');
   const [selectedModel, setSelectedModel] = useState('claude-3-5-sonnet');
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // 1. Fetch repositories dynamically from backend
+  useEffect(() => {
+    async function loadRepositories() {
+      try {
+        const response = await fetch('http://localhost:3000/api/repository');
+        if (response.ok) {
+          const data = await response.json();
+          const repoList = Array.isArray(data) ? data : (data.repositories || []);
+          if (repoList.length > 0) {
+            setRepos(repoList);
+            setSelectedRepo(repoList[0].id || repoList[0]._id || repoList[0].name);
+          }
+        }
+      } catch (err) {
+        console.error("Could not load repositories:", err);
+      }
+    }
+    loadRepositories();
+  }, []);
 
   const promptSuggestions = [
     "Explain the overall project architecture",
@@ -57,7 +78,7 @@ export default function AIChat({ repositories = [] }) {
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: `Backend connecting: Make sure your backend endpoint is running at localhost:3000/api/ai/chat.`
+          content: `Backend connecting error: Make sure backend is running on port 3000.`
         }
       ]);
     } finally {
@@ -80,22 +101,24 @@ export default function AIChat({ repositories = [] }) {
             </div>
 
             <div className="chat-controls">
+              {/* Repositories Dropdown */}
               <select
                 value={selectedRepo}
                 onChange={(e) => setSelectedRepo(e.target.value)}
                 className="chat-select"
               >
-                {repositories.length === 0 ? (
+                {repos.length === 0 ? (
                   <option value="default">Active Repository</option>
                 ) : (
-                  repositories.map((repo) => (
-                    <option key={repo.id} value={repo.id}>
-                      {repo.name}
+                  repos.map((repo, idx) => (
+                    <option key={repo.id || repo._id || idx} value={repo.id || repo._id || repo.name}>
+                      {repo.name || repo.repoName || `Repository ${idx + 1}`}
                     </option>
                   ))
                 )}
               </select>
 
+              {/* Model Dropdown */}
               <select
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
