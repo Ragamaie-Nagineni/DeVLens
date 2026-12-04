@@ -13,6 +13,59 @@ const STOP_WORDS = new Set([
   "overall", "main", "have", "has", "used", "using", "implemented"
 ]);
 
+const MODEL_CATALOG = [
+  {
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini (3.5 Flash Lite)",
+    provider: "Gemini",
+    apiModel: "gemini-3.5-flash-lite",
+    envVars: ["GEMINI_API_KEY"]
+  },
+  {
+    id: "gemini-3.8-flash",
+    label: "Gemini (3.8 Flash)",
+    provider: "Gemini",
+    apiModel: "gemini-3.8-flash",
+    envVars: ["GEMINI_API_KEY"]
+  },
+  {
+    id: "chatgpt",
+    label: "ChatGPT",
+    provider: "ChatGPT",
+    apiModel: "gpt-6.2-sol",
+    envVars: ["CHATGPT_API_KEY", "OPENAI_API_KEY"]
+  },
+  {
+    id: "claude",
+    label: "Claude",
+    provider: "Claude",
+    apiModel: "claude-sonnet-5-5",
+    envVars: ["CLAUDE_API_KEY", "ANTHROPIC_API_KEY"]
+  }
+];
+
+const LEGACY_ALIASES = {
+  "gpt-4o": "chatgpt",
+  "gpt-6.2-sol": "chatgpt",
+  "gpt-6-luna": "chatgpt",
+  "claude-3-5-sonnet": "claude",
+  "claude-sonnet-5-5": "claude",
+  "gemini-2.0-flash": "gemini-3.5-flash-lite"
+};
+
+function resolveModelEntry(modelChoice) {
+  const normalized = LEGACY_ALIASES[modelChoice] || modelChoice;
+  return MODEL_CATALOG.find((m) => m.id === normalized) || MODEL_CATALOG[0];
+}
+
+function getApiKey(envVars) {
+  for (const name of envVars) {
+    const val = process.env[name]?.trim();
+    if (val) return val;
+  }
+  return "";
+}
+
 function safeParseJson(value, fallback) {
   if (value === null || value === undefined) return fallback;
   if (typeof value === "string") {
@@ -261,67 +314,103 @@ async function callGemini({ model, systemInstruction, messages }) {
   }
 }
 
-async function callOpenAI({ model, systemInstruction, messages }) {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+async function callChatGPT({ modelEntry, systemInstruction, messages }) {
+  const apiKey = getApiKey(modelEntry.envVars);
   if (!apiKey) {
-    throw new Error("OPENAI_API_KEY is not configured in backend/.env. Select Gemini or add OPENAI_API_KEY.");
+    throw new Error(
+      "ChatGPT API key is missing in backend/.env. Add CHATGPT_API_KEY (or OPENAI_API_KEY) and restart the server."
+    );
   }
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: systemInstruction },
-        ...messages.map((m) => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content
-        }))
-      ]
-    })
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 35000);
 
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.error?.message || `OpenAI HTTP ${response.status}`);
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: modelEntry.apiModel,
+        messages: [
+          { role: "system", content: systemInstruction },
+          ...messages
+            .filter((m) => m?.content?.trim())
+            .map((m) => ({
+              role: m.role === "assistant" ? "assistant" : "user",
+              content: m.content
+            }))
+        ]
+      })
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error?.message || `ChatGPT HTTP ${response.status}`);
+    }
+    return data.choices?.[0]?.message?.content || "No response generated.";
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return data.choices?.[0]?.message?.content || "No response generated.";
 }
 
-async function callAnthropic({ model, systemInstruction, messages }) {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+async function callClaude({ modelEntry, systemInstruction, messages }) {
+  const apiKey = getApiKey(modelEntry.envVars);
   if (!apiKey) {
-    throw new Error("ANTHROPIC_API_KEY is not configured in backend/.env. Select Gemini or add ANTHROPIC_API_KEY.");
+    throw new Error(
+      "Claude API key is missing in backend/.env. Add CLAUDE_API_KEY (or ANTHROPIC_API_KEY) and restart the server."
+    );
   }
 
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01"
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 2048,
-      system: systemInstruction,
-      messages: messages.map((m) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: m.content
-      }))
-    })
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 35000);
 
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.error?.message || `Anthropic HTTP ${response.status}`);
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01"
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: modelEntry.apiModel,
+        max_tokens: 4096,
+        system: systemInstruction,
+        messages: messages
+          .filter((m) => m?.content?.trim())
+          .map((m) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content
+          }))
+      })
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error?.message || `Claude HTTP ${response.status}`);
+    }
+    return data.content?.[0]?.text || "No response generated.";
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return data.content?.[0]?.text || "No response generated.";
 }
+
+export const getAvailableModels = (req, res) => {
+  const models = MODEL_CATALOG.map(({ id, label, provider, envVars }) => ({
+    id,
+    label,
+    provider,
+    envVar: envVars[0],
+    configured: Boolean(getApiKey(envVars))
+  }));
+
+  return res.status(200).json({ models });
+};
 
 export const chatWithRepo = async (req, res) => {
   try {
@@ -341,7 +430,10 @@ export const chatWithRepo = async (req, res) => {
       });
     }
 
-    console.log(`\n🤖 [DevLens AI] Repo: ${repoRow.name} (id=${repoRow.id}) | Model: ${modelChoice}`);
+    const modelEntry = resolveModelEntry(modelChoice);
+    console.log(
+      `\n🤖 [DevLens AI] Repo: ${repoRow.name} (id=${repoRow.id}) | AI: ${modelEntry.label}`
+    );
     console.log(`   Query: "${latestMessage}"`);
 
     const repoContext = await buildRepositoryContext(repoRow, latestMessage);
@@ -360,17 +452,21 @@ RULES:
 4. Format responses with clean Markdown headings, bullet points, and code blocks.`;
 
     let reply;
-    if (modelChoice === "gpt-4o") {
-      reply = await callOpenAI({ model: "gpt-4o", systemInstruction, messages });
-    } else if (modelChoice === "claude-3-5-sonnet") {
-      reply = await callAnthropic({ model: "claude-3-5-sonnet-20241022", systemInstruction, messages });
+    if (modelEntry.provider === "Gemini") {
+      reply = await callGemini({ model: modelEntry.apiModel, systemInstruction, messages });
+    } else if (modelEntry.provider === "Claude") {
+      reply = await callClaude({ modelEntry, systemInstruction, messages });
     } else {
-      const geminiModel = modelChoice.startsWith("gemini-") ? modelChoice : "gemini-3.5-flash-lite";
-      reply = await callGemini({ model: geminiModel, systemInstruction, messages });
+      reply = await callChatGPT({ modelEntry, systemInstruction, messages });
     }
 
-    console.log(`   ✅ Responded for repo "${repoRow.name}"`);
-    return res.status(200).json({ reply, repoName: repoRow.name, repoId: repoRow.id });
+    console.log(`   ✅ Responded for repo "${repoRow.name}" via ${modelEntry.label}`);
+    return res.status(200).json({
+      reply,
+      repoName: repoRow.name,
+      repoId: repoRow.id,
+      modelUsed: modelEntry.label
+    });
   } catch (error) {
     console.error("AI Controller Error:", error.message);
     return res.status(500).json({ reply: `Error: ${error.message}` });

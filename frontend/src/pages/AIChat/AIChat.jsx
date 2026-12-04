@@ -7,10 +7,18 @@ import Header from "../../components/Header/Header";
 import Sidebar from "../../components/Sidebar/Sidebar";
 import "./AIChat.css";
 
+const FALLBACK_MODELS = [
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini (3.5 Flash Lite)', provider: 'Gemini', envVar: 'GEMINI_API_KEY', configured: true },
+  { id: 'gemini-3.8-flash', label: 'Gemini (3.8 Flash)', provider: 'Gemini', envVar: 'GEMINI_API_KEY', configured: true },
+  { id: 'chatgpt', label: 'ChatGPT', provider: 'ChatGPT', envVar: 'CHATGPT_API_KEY', configured: false },
+  { id: 'claude', label: 'Claude', provider: 'Claude', envVar: 'CLAUDE_API_KEY', configured: false }
+];
+
 export default function AIChat() {
   const location = useLocation();
   const [collapsed, setcollapsed] = useState(false);
   const [repos, setRepos] = useState([]);
+  const [models, setModels] = useState(FALLBACK_MODELS);
   const [selectedRepo, setSelectedRepo] = useState(location.state?.repositoryId || '');
   const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
   const [messages, setMessages] = useState([]);
@@ -26,6 +34,25 @@ export default function AIChat() {
       return null;
     }
   })();
+
+  useEffect(() => {
+    async function loadModels() {
+      try {
+        const res = await axios.get('http://localhost:3000/api/ai/models');
+        const list = res.data?.models;
+        if (Array.isArray(list) && list.length > 0) {
+          setModels(list);
+          const firstConfigured = list.find((m) => m.configured);
+          if (firstConfigured) {
+            setSelectedModel(firstConfigured.id);
+          }
+        }
+      } catch (err) {
+        console.error("Could not load AI models:", err);
+      }
+    }
+    loadModels();
+  }, []);
 
   useEffect(() => {
     async function loadRepositories() {
@@ -59,6 +86,7 @@ export default function AIChat() {
   }, [messages, isLoading]);
 
   const activeRepo = repos.find((r) => String(r.id) === String(selectedRepo));
+  const activeModel = models.find((m) => m.id === selectedModel);
 
   const promptSuggestions = [
     "Explain the overall project architecture",
@@ -164,10 +192,11 @@ export default function AIChat() {
                 onChange={(e) => setSelectedModel(e.target.value)}
                 className="chat-select model-select"
               >
-                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-                <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
-                <option value="claude-3-5-sonnet">Claude 3.5 Sonnet (needs key)</option>
-                <option value="gpt-4o">GPT-4o (needs key)</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.configured ? `${m.label} ✓` : `${m.label} (Add ${m.envVar})`}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -223,7 +252,7 @@ export default function AIChat() {
                 <div className="message-row assistant">
                   <div className="message-avatar pulse">AI</div>
                   <div className="message-bubble loading-bubble">
-                    Reading {activeRepo?.name || 'repository'} AST & source files...
+                    {activeModel?.label || 'AI'} is reading {activeRepo?.name || 'repository'} AST & source files...
                   </div>
                 </div>
               )}
@@ -236,7 +265,7 @@ export default function AIChat() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   activeRepo
-                    ? `Ask about ${activeRepo.name} (imports, functions, architecture, impact)...`
+                    ? `Ask ${activeModel?.label || 'AI'} about ${activeRepo.name} (imports, functions, architecture, impact)...`
                     : "Analyze a repository on the Dashboard first..."
                 }
                 className="chat-input"
