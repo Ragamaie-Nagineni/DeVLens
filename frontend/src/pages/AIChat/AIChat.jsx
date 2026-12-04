@@ -151,12 +151,11 @@ export default function AIChat() {
   };
 
   return (
-    <div>
+    <>
       <Header />
-      <div className="dashboard">
-        <Sidebar collapsed={collapsed} setcollapsed={setcollapsed} />
+      <Sidebar collapsed={collapsed} setcollapsed={setcollapsed} />
 
-        <div className={collapsed ? "dashboard-content collapsed chat-layout" : "dashboard-content chat-layout"}>
+      <div className={collapsed ? "chat-page collapsed" : "chat-page"}>
           <div className="chat-top-bar">
             <div>
               <h2 className="chat-title">DevLens AI Assistant</h2>
@@ -280,7 +279,6 @@ export default function AIChat() {
             </form>
           </div>
         </div>
-      </div>
-    </div>
+    </>
   );
 }
