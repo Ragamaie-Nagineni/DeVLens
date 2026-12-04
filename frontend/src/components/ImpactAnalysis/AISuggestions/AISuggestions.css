@@ -1,0 +1,119 @@
+.aiSuggestions {
+  margin-top: 24px;
+  background: #171d49;
+  border: 1px solid #2b3368;
+  border-radius: 18px;
+  padding: 1.75rem;
+}
+
+.aiSuggestions-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.aiSuggestions-header h2 {
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.aiSuggestions-header h2 svg {
+  color: #a855f7;
+}
+
+.ai-source-badge {
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.18);
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  color: #d8b4fe;
+  font-weight: 500;
+}
+
+.aiSuggestions-header p {
+  color: #cbd5e1;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.ask-ai-chat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #8b5cf6, #6366f1);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.2s ease;
+}
+
+.ask-ai-chat-btn:hover {
+  opacity: 0.9;
+}
+
+.aiSuggestions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.ai-card {
+  background: #10163e;
+  border: 1px solid #2a346d;
+  border-radius: 14px;
+  padding: 1.1rem 1.2rem;
+}
+
+.ai-card h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0.75rem;
+}
+
+.icon-warn { color: #fb923c; }
+.icon-refactor { color: #a855f7; }
+.icon-test { color: #4ade80; }
+
+.ai-card ul {
+  list-style: disc;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ai-card li {
+  color: #cbd5e1;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 1024px) {
+  .aiSuggestions-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .aiSuggestions-header {
+    flex-direction: column;
+  }
+}
