@@ -48,8 +48,12 @@ function UploadBox() {
                  "lastAnalysis",
                  JSON.stringify(response.data)
              ); */
+            if (response.data?.repository?.id) {
+                localStorage.setItem("activeRepositoryId", String(response.data.repository.id));
+            }
             navigate("/repository", {
                 state: {
+                    repository: response.data.repository,
                     graph: response.data.graph,
                 },
             });

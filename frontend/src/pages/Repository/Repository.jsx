@@ -20,42 +20,51 @@ function Repository() {
 
     
     useEffect(() => {
+        if (repository?.id) {
+            localStorage.setItem("activeRepositoryId", String(repository.id));
+        }
+    }, [repository]);
+
+    useEffect(() => {
         if (graph) return;
 
         const fetchGraph = async () => {
             try {
-
                 const user = JSON.parse(localStorage.getItem("user"));
-
                 if (!user) return;
 
-                // Get latest repository
-                const repoRes = await axios.get(
-                    `http://localhost:3000/api/repository/latest/${user.id}`
-                );
-
-                if (!repoRes.data) return;
-
-                // Get live graph from Neo4j
-                const graphRes = await axios.get(
-                    "http://localhost:3000/api/graph/repository",
-                    {
-                        params: {
-                            repositoryId: repoRes.data.id
-                        }
+                let activeRepo = repository;
+                if (!activeRepo) {
+                    const activeId = localStorage.getItem("activeRepositoryId");
+                    if (activeId) {
+                        const listRes = await axios.get(`http://localhost:3000/api/repository/recent/${user.id}`);
+                        activeRepo = (listRes.data || []).find((r) => String(r.id) === String(activeId));
                     }
-                );
+                    if (!activeRepo) {
+                        const repoRes = await axios.get(`http://localhost:3000/api/repository/latest/${user.id}`);
+                        activeRepo = repoRes.data;
+                    }
+                }
 
-                setGraph(graphRes.data);
+                if (!activeRepo) return;
 
+                try {
+                    const graphRes = await axios.get(
+                        "http://localhost:3000/api/graph/repository",
+                        { params: { repositoryId: activeRepo.id } }
+                    );
+                    setGraph(graphRes.data);
+                } catch {
+                    if (activeRepo.graph) setGraph(activeRepo.graph);
+                }
             } catch (err) {
                 console.error(err);
             }
         };
 
         fetchGraph();
+    }, [graph, repository]);
 
-    }, [graph]);
     useEffect(() => {
         if (repository) return;
 
@@ -63,6 +72,16 @@ function Repository() {
             try {
                 const user = JSON.parse(localStorage.getItem("user"));
                 if (!user) return;
+
+                const activeId = localStorage.getItem("activeRepositoryId");
+                if (activeId) {
+                    const listRes = await axios.get(`http://localhost:3000/api/repository/recent/${user.id}`);
+                    const matched = (listRes.data || []).find((r) => String(r.id) === String(activeId));
+                    if (matched) {
+                        setRepository(matched);
+                        return;
+                    }
+                }
 
                 const res = await axios.get(
                     `http://localhost:3000/api/repository/latest/${user.id}`
