@@ -315,21 +315,46 @@ router.get("/:repoId/search", async (req, res) => {
             return res.json([]);
         }
 
-        const repositoryAnalysis = snapshot.rows[0].repository_analysis;
+        const repositoryAnalysis = Array.isArray(snapshot.rows[0].repository_analysis)
+            ? snapshot.rows[0].repository_analysis
+            : JSON.parse(snapshot.rows[0].repository_analysis || "[]");
 
         const query = q.toLowerCase();
+        const results = [];
 
-        const results = repositoryAnalysis
-            .filter(file =>
-                file.file.toLowerCase().includes(query)
-            )
-            .map(file => ({
-                type: "file",
-                name: file.file.split("/").pop(),
-                path: file.file
-            }));
+        for (const entry of repositoryAnalysis) {
+            if (!entry?.file) continue;
+            if (entry.file.toLowerCase().includes(query)) {
+                results.push({
+                    type: "file",
+                    name: entry.file.split("/").pop(),
+                    path: entry.file
+                });
+            }
+            for (const fn of entry.functions || []) {
+                const fnName = typeof fn === "string" ? fn : fn?.name;
+                if (fnName && fnName.toLowerCase().includes(query)) {
+                    results.push({
+                        type: "function",
+                        name: fnName,
+                        path: entry.file
+                    });
+                }
+            }
+            for (const cls of entry.classes || []) {
+                const clsName = typeof cls === "string" ? cls : cls?.name;
+                if (clsName && clsName.toLowerCase().includes(query)) {
+                    results.push({
+                        type: "class",
+                        name: clsName,
+                        path: entry.file
+                    });
+                }
+            }
+            if (results.length >= 25) break;
+        }
 
-        res.json(results);
+        res.json(results.slice(0, 20));
 
     } catch (err) {
         console.error(err);
